@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>AyurEvidence AI | Ayurvedic Disease Prediction &amp; Clinical Evidence Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">🌿</span>
+        <span class="brand-title">AyurEvidence AI</span>
+      </div>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <ul>
+          <li><a href="#predictor-section" data-i18n="nav_predictor">Symptom Predictor</a></li>
+          <li><a href="#evidence-section" data-i18n="nav_evidence">Ayurvedic Evidence</a></li>
+          <li><a href="#explorer-section" data-i18n="nav_conditions">77 Conditions</a></li>
+          <li><a href="#ml-section" data-i18n="nav_ml">ML Pipeline</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-controls">
+        <label for="global-language" class="lang-label" data-i18n="lang_label">Language</label>
+        <select id="global-language" name="language" class="lang-select">
+          {% for code, info in languages.items() %}
+          <option value="{{ code }}" {% if code == 'en' %}selected{% endif %}>{{ info.name }} ({{ info.native_name }})</option>
+          {% endfor %}
+        </select>
+        <button type="button" id="open-ayurbot-nav" class="btn btn-outline btn-sm">
+          <span aria-hidden="true">💬</span> AyurBot
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-shell">
+    <h1 id="main-heading" tabindex="-1" class="visually-hidden" data-i18n="hero_title">AI-Based Ayurvedic Disease Prediction &amp; Clinical Evidence Assistant</h1>
+
+    <!-- Predictor Workspace -->
+    <section id="predictor-section" class="workspace-grid">
+      <div class="card input-card">
+        <div class="card-header">
+          <div>
+            <h2 data-i18n="assess_title">Symptom Assessment</h2>
+          </div>
+          <span id="speech-support-badge" class="badge badge-neutral" data-i18n="voice_ready">Voice Ready</span>
+        </div>
+
+        <form id="symptom-form" novalidate>
+          <div class="field-group">
+            <label for="symptom-input" class="field-label" data-i18n="symptom_label">Describe your symptoms</label>
+            <p id="symptom-hint" class="field-hint" data-i18n="symptom_hint">
+              Enter symptoms separated by commas or natural sentences (e.g., fever, body aches, nausea, acidity, itching).
+            </p>
+            <textarea
+              id="symptom-input"
+              name="symptoms"
+              rows="4"
+              required
+              minlength="2"
+              aria-describedby="symptom-hint"
+              data-error="symptom-error"
+              data-i18n-placeholder="symptom_placeholder"
+              placeholder="Type or use the microphone in English, தமிழ், हिन्दी, or മലയാളം..."
+            ></textarea>
+            <div id="symptom-error" class="error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span data-i18n="symptom_error">Please enter at least 2 characters describing your symptoms.</span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="predict-btn" class="btn btn-primary">
+              <span aria-hidden="true">🔬</span> <span data-i18n="predict_btn">Predict Disease</span>
+            </button>
+            <button type="button" id="voice-input-btn" class="btn btn-secondary" aria-pressed="false">
+              <span aria-hidden="true">🎙️</span> <span id="voice-btn-label" data-i18n="voice_btn">Voice Input</span>
+            </button>
+            <button type="button" id="clear-btn" class="btn btn-ghost" data-i18n="clear_btn">Clear</button>
+          </div>
+        </form>
+
+        <div id="voice-status" class="status-note" role="status" aria-live="polite" hidden></div>
+
+        <!-- Translation & NLP Transparency Box -->
+        <div id="translation-box" class="nlp-trace" hidden>
+          <div class="nlp-trace-row">
+            <span class="trace-tag">Detected Script: <strong id="detected-lang-label">—</strong></span>
+            <span class="trace-tag">Translation: <strong id="translation-method-label">—</strong></span>
+          </div>
+          <p class="trace-english"><strong>English Query:</strong> <span id="translated-english-text"></span></p>
+          <div class="trace-tokens" id="matched-tokens-list"></div>
+        </div>
+      </div>
+
+      <!-- Top 5 Prediction Cards -->
+      <div class="card predictions-card">
+        <div class="card-header">
+          <div>
+            <h2 data-i18n="pred_title">Top 5 Predicted Diseases</h2>
+            <p class="card-subtitle" data-i18n="pred_sub">Ranked by Stacking Classifier probability. Click any card to inspect its Ayurvedic evidence.</p>
+          </div>
+          <span id="prediction-status-pill" class="badge badge-neutral" data-i18n="pred_awaiting">Awaiting Input</span>
+        </div>
+
+        <div id="predictions-empty" class="empty-state">
+          <span class="empty-icon" aria-hidden="true">🩺</span>
+          <p data-i18n="pred_empty">Enter symptoms on the left or choose a quick symptom preset to run the Stacking Ensemble.</p>
+        </div>
+
+        <div id="predictions-list" class="predictions-list" hidden></div>
+
+        <div id="consensus-box" class="consensus-box" hidden>
+          <h3 data-i18n="consensus_title">Base Estimator Consensus</h3>
+          <div id="consensus-grid" class="consensus-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ayurvedic Clinical Evidence Section -->
+    <section id="evidence-section" class="evidence-section" hidden>
+      <div class="evidence-header card">
+        <div class="evidence-title-block">
+          <div class="evidence-badges">
+            <span id="ev-base-badge" class="badge badge-emerald">Base Condition</span>
+            <span id="ev-dosha-badge" class="badge badge-amber">Dosha</span>
+            <span id="ev-records-badge" class="badge badge-neutral">0 Records</span>
+            <span id="ev-auth-badge" class="badge badge-neutral">Auth Score</span>
+          </div>
+          <h2 id="ev-disease-title">Condition Name</h2>
+          <p id="ev-clinical-meta" class="card-subtitle"></p>
+        </div>
+
+        <div class="tts-controls">
+          <button type="button" id="tts-read-btn" class="btn btn-secondary">
+            <span aria-hidden="true">🔊</span> <span data-i18n="tts_read">Read Results Aloud</span>
+          </button>
+          <button type="button" id="tts-stop-btn" class="btn btn-ghost" hidden>
+            <span aria-hidden="true">⏹️</span> <span data-i18n="tts_stop">Stop Audio</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="evidence-grid">
+        <article class="card ev-card">
+          <h3><span aria-hidden="true">📋</span> <span data-i18n="ev_details_title">Disease Details &amp; Symptoms</span></h3>
+          <dl class="detail-list" id="ev-details-list"></dl>
+          <div class="sub-block">
+            <h4 data-i18n="ev_assoc_symptoms">Associated Symptoms in Dataset</h4>
+            <div id="ev-symptoms-tags" class="pill-wrap"></div>
+          </div>
+        </article>
+
+        <article class="card ev-card">
+          <h3><span aria-hidden="true">⚖️</span> <span data-i18n="ev_dosha_title">Dosha Involvement (Vata / Pitta / Kapha)</span></h3>
+          <div id="ev-dosha-bars" class="dosha-bars"></div>
+          <p id="ev-dosha-note" class="dosha-note"></p>
+        </article>
+
+        <article class="card ev-card">
+          <h3><span aria-hidden="true">🌿</span> <span data-i18n="ev_herbs_title">Ayurvedic Herbs &amp; Traditional Medicines</span></h3>
+          <div id="ev-herbs-tags" class="pill-wrap"></div>
+          <div class="sub-block">
+            <h4 data-i18n="ev_remedies_title">Herbal Remedies &amp; Formulations</h4>
+            <ul id="ev-remedies-list" class="evidence-list"></ul>
+          </div>
+        </article>
+
+        <article class="card ev-card">
+          <h3><span aria-hidden="true">🍲</span> <span data-i18n="ev_diet_life_title">Dietary &amp; Lifestyle Recommendations</span></h3>
+          <div class="sub-block">
+            <h4 data-i18n="ev_diet_sub">Dietary Guidance</h4>
+            <ul id="ev-diet-list" class="evidence-list"></ul>
+          </div>
+          <div class="sub-block">
+            <h4 data-i18n="ev_life_sub">Lifestyle &amp; Preventive Routine</h4>
+            <ul id="ev-lifestyle-list" class="evidence-list"></ul>
+          </div>
+        </article>
+
+        <article class="card ev-card ev-warning-card">
+          <h3><span aria-hidden="true">⚠️</span> <span data-i18n="ev_contra_title">Contraindications &amp; Clinical Precautions</span></h3>
+          <ul id="ev-contra-list" class="evidence-list"></ul>
+          <p class="warning-footnote" data-i18n="ev_contra_note">
+            Always verify herb-drug interactions and individual Prakriti before clinical use.
+          </p>
+        </article>
+
+        <article class="card ev-card">
+          <h3><span aria-hidden="true">📜</span> <span data-i18n="ev_refs_title">Classical Ayurvedic &amp; Institutional References</span></h3>
+          <dl class="detail-list" id="ev-refs-list"></dl>
+        </article>
+      </div>
+    </section>
+
+    <!-- Knowledge Base Explorer -->
+    <section id="explorer-section" class="card explorer-section">
+      <div class="card-header explorer-header">
+        <div>
+          <h2 data-i18n="explorer_title">Ayurvedic Knowledge Base Explorer (77 Base Conditions)</h2>
+          <p class="card-subtitle" data-i18n="explorer_sub">Browse or filter all 77 canonical conditions extracted from the 10,000-record dataset.</p>
+        </div>
+        <div class="explorer-search-wrap">
+          <label for="kb-search" class="visually-hidden">Filter base conditions</label>
+          <input type="search" id="kb-search" class="search-input" data-i18n-placeholder="explorer_search_ph" placeholder="Search condition, Dosha, or herb...">
+        </div>
+      </div>
+      <div id="kb-grid" class="kb-grid"></div>
+    </section>
+
+    <!-- ML Architecture & Metrics -->
+    <section id="ml-section" class="card ml-section">
+      <div class="card-header">
+        <div>
+          <h2 data-i18n="ml_title">Machine Learning Architecture &amp; 3-Fold Stratified CV Metrics</h2>
+          <p class="card-subtitle">{{ model_metrics.ensemble_architecture }} • TF-IDF ({{ model_metrics.ngram_range }}, {{ model_metrics.tfidf_features }} features)</p>
+        </div>
+        <span class="badge badge-emerald">Trained on {{ "{:,}".format(dataset_summary.total_records) }} Rows</span>
+      </div>
+      <div class="table-wrap">
+        <table class="metrics-table">
+          <caption>3-fold stratified cross-validation performance on real dataset symptoms</caption>
+          <thead>
+            <tr>
+              <th scope="col">Estimator</th>
+              <th scope="col">Role</th>
+              <th scope="col">Top-1 Accuracy</th>
+              <th scope="col">Top-5 Accuracy</th>
+              <th scope="col">Weighted F1</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for est_name, m in model_metrics.base_estimators_cv.items() %}
+            <tr>
+              <td>{{ est_name }}</td>
+              <td>Base Learner (Level-0)</td>
+              <td>{{ "%.2f"|format(m.top1_accuracy * 100) }}%</td>
+              <td>{{ "%.2f"|format(m.top5_accuracy * 100) }}%</td>
+              <td>{{ "%.4f"|format(m.weighted_f1) }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="meta-row">
+              <td>Stacking Classifier (Logistic Regression Meta)</td>
+              <td>Final Ensemble (Level-1)</td>
+              <td>{{ "%.2f"|format(model_metrics.stacking_top1_fit * 100) }}% (fit)</td>
+              <td>{{ "%.2f"|format(model_metrics.stacking_top5_fit * 100) }}% (fit)</td>
+              <td>{{ "%.4f"|format(model_metrics.stacking_weighted_f1_fit) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong data-i18n="footer_disclaimer_label">Medical Disclaimer:</strong> <span data-i18n="footer_disclaimer">{{ disclaimer }}</span></p>
+      <p class="footer-meta">AI-Based Ayurvedic Disease Prediction &amp; Clinical Evidence Assistant • Flask + Scikit-Learn + Web Speech API</p>
+    </div>
+  </footer>
+
+  <!-- AyurBot Floating Chat Widget -->
+  <button
+    type="button"
+    id="ayurbot-fab"
+    class="ayurbot-fab"
+    aria-expanded="false"
+    aria-controls="ayurbot-drawer"
+    aria-label="Open AyurBot assistant"
+  >
+    <span aria-hidden="true">🪷</span>
+    <span>AyurBot</span>
+  </button>
+
+  <aside
+    id="ayurbot-drawer"
+    class="ayurbot-drawer"
+    role="dialog"
+    aria-labelledby="ayurbot-title"
+    hidden
+  >
+    <div class="ayurbot-header">
+      <div class="ayurbot-title-wrap">
+        <span aria-hidden="true">🪷</span>
+        <div>
+          <h2 id="ayurbot-title" data-i18n="bot_title">AyurBot Clinical Assistant</h2>
+          <p class="ayurbot-sub" data-i18n="bot_sub">Multilingual (EN • TA • HI • ML) • Grounded in 10,000 records</p>
+        </div>
+      </div>
+      <button type="button" id="ayurbot-close" class="btn-icon" aria-label="Close AyurBot">✕</button>
+    </div>
+
+    <div id="ayurbot-messages" class="ayurbot-messages" aria-live="polite">
+      <div class="chat-msg bot-msg">
+        <div class="chat-bubble" data-i18n="bot_welcome">
+          Namaste! Ask me about Ayurvedic herbs (Ashwagandha, Triphala, Guduchi), Dosha balance, diet, or contraindications in English, Tamil, Hindi, or Malayalam.
+        </div>
+      </div>
+    </div>
+
+    <div class="ayurbot-quick-prompts" aria-label="Suggested AyurBot questions">
+      <button type="button" class="chat-chip" data-prompt="What are the Ayurvedic remedies and diet for Jaundice?">Jaundice remedies</button>
+      <button type="button" class="chat-chip" data-prompt="Explain Pitta Dosha imbalance and cooling herbs">Pitta Dosha</button>
+      <button type="button" class="chat-chip" data-prompt="What are the uses of Ashwagandha?">Ashwagandha uses</button>
+      <button type="button" class="chat-chip" data-prompt="What contraindications should I check for this condition?">Contraindications</button>
+    </div>
+
+    <form id="ayurbot-form" class="ayurbot-form" novalidate>
+      <label for="chat-input" class="visually-hidden">Message AyurBot</label>
+      <textarea
+        id="chat-input"
+        rows="2"
+        data-i18n-placeholder="bot_placeholder"
+        placeholder="Ask AyurBot in English, தமிழ், हिन्दी, or മലയാളം..."
+      ></textarea>
+      <div class="ayurbot-actions">
+        <button type="button" id="chat-voice-btn" class="btn-icon" aria-label="Voice input for AyurBot" aria-pressed="false">🎙️</button>
+        <button type="submit" id="chat-send-btn" class="btn btn-primary btn-sm" data-i18n="bot_send">Send</button>
+      </div>
+    </form>
+    <p class="ayurbot-disclaimer">Educational &amp; research guidance only — not a medical diagnosis.</p>
+  </aside>
+
+  <div id="live-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <script>
+    window.__APP_META__ = {
+      languages: {{ languages | tojson }},
+      voiceProfiles: {{ voice_profiles | tojson }}
+    };
+  </script>
+  <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
